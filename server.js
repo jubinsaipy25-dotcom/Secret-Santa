@@ -68,7 +68,7 @@ app.get('/api/events/:id/admin', async (req,res) => {
     const e = await authorizeAdmin(req,res); if (!e) return;
     const {data,error} = await supabase.from('participants').select('id,name,reveal_token,created_at').eq('event_id',e.id).order('created_at');
     if(error) throw error;
-    res.json({title:e.title,eventDate:e.event_date,status:e.status,participants:data.map(p=>({id:p.id,name:p.name,created_at:p.created_at,revealUrl:e.status==='drawn'?`${base(req)}/reveal/${p.reveal_token}`:null}))});
+    res.json({title:e.title,eventDate:e.event_date,status:e.status,inviteUrl:`${base(req)}/join/${e.id}?key=${e.invite_token}`,participants:data.map(p=>({id:p.id,name:p.name,created_at:p.created_at,revealUrl:e.status==='drawn'?`${base(req)}/reveal/${p.reveal_token}`:null}))});
   } catch(e) { fail(res,e); }
 });
 app.post('/api/events/:id/close', async (req,res) => {
