@@ -49,7 +49,7 @@ refresh().catch(e=>msg("adminMsg",e.message,"error"));
 if(path[0]==="reveal"&&path[1]){hide("home");hide("account");hide("myGroups");show("reveal");api(`/api/reveal/${path[1]}`).then(d=>{$("recipient").textContent=d.recipient;$("revealDate").textContent=`Gift exchange date: ${d.eventDate}`;$("revealIntro").textContent=`Hi ${d.yourName}! Your Secret Santa assignment is:`}).catch(e=>{$("recipient").textContent="Not ready yet";msg("reveal",e.message,"error")})}
 </script>
 <div class="santa-surprise">
-  <img src="/santa-dance.webp" alt="Dancing Santa">
+  <img src="/file_000000002cb482119279a4f88916cc0f.webp" alt="Dancing Santa">
   <p>Bringing a little Christmas magic and madness! 🎄❤️</p>
 </div>
 
