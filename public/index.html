@@ -47,4 +47,29 @@ $("draw").onclick=async()=>{if(!confirm("Close the draw and randomly assign ever
 refresh().catch(e=>msg("adminMsg",e.message,"error"));
 }
 if(path[0]==="reveal"&&path[1]){hide("home");hide("account");hide("myGroups");show("reveal");api(`/api/reveal/${path[1]}`).then(d=>{$("recipient").textContent=d.recipient;$("revealDate").textContent=`Gift exchange date: ${d.eventDate}`;$("revealIntro").textContent=`Hi ${d.yourName}! Your Secret Santa assignment is:`}).catch(e=>{$("recipient").textContent="Not ready yet";msg("reveal",e.message,"error")})}
-</script></body></html>
+</script>
+<div class="santa-surprise">
+  <img src="/santa-dance.webp" alt="Dancing Santa">
+  <p>Bringing a little Christmas magic and madness! 🎄❤️</p>
+</div>
+
+<style>
+.santa-surprise {
+  text-align: center;
+  padding: 25px 10px;
+}
+
+.santa-surprise img {
+  width: 220px;
+  max-width: 85%;
+  height: auto;
+  border-radius: 14px;
+}
+
+.santa-surprise p {
+  font-size: 17px;
+  font-weight: bold;
+  margin-top: 12px;
+}
+</style>
+</body></html>
