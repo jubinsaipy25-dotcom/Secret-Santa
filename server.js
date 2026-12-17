@@ -7,7 +7,9 @@ const { createClient } = require('@supabase/supabase-js');
 const app = express();
 const PORT = process.env.PORT || 3000;
 const BASE_URL = (process.env.BASE_URL || '').replace(/\/$/, '');
-const supabase = createClient(process.env.SUPABASE_URL || '', process.env.SUPABASE_SERVICE_ROLE_KEY || '', { auth: { persistSession: false } });
+const SUPABASE_URL = process.env.SUPABASE_URL || '';
+const SUPABASE_PUBLIC_KEY = process.env.SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY || '';
+const supabase = createClient(SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY || '', { auth: { persistSession: false } });
 const token = () => crypto.randomBytes(24).toString('hex');
 const id = () => crypto.randomUUID();
 const now = () => new Date().toISOString();
@@ -17,21 +19,44 @@ const cleanName = v => String(v || '').trim().replace(/\s+/g, ' ').slice(0, 50);
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(express.json({ limit: '20kb' }));
 app.use(express.static(path.join(__dirname, 'public')));
+app.get('/api/config', (req,res) => res.json({supabaseUrl:SUPABASE_URL,supabasePublicKey:SUPABASE_PUBLIC_KEY}));
 
 async function eventById(eventId) {
   const { data, error } = await supabase.from('events').select('*').eq('id', eventId).maybeSingle();
   if (error) throw error;
   return data;
 }
+async function signedInUser(req) {
+  const header = req.get('authorization') || '';
+  const match = header.match(/^Bearer\s+(.+)$/i);
+  if (!match) return null;
+  const { data, error } = await supabase.auth.getUser(match[1]);
+  if (error || !data.user) return null;
+  return data.user;
+}
+async function requireUser(req,res) {
+  const user = await signedInUser(req);
+  if (!user) { res.status(401).json({error:'Please sign in to your organizer account.'}); return null; }
+  return user;
+}
 function fail(res, error) { console.error(error); return res.status(500).json({ error: 'A server/database error occurred. Please try again.' }); }
 
+app.get('/api/my-events', async (req,res) => {
+  try {
+    const user = await requireUser(req,res); if (!user) return;
+    const {data,error} = await supabase.from('events').select('id,title,event_date,status,created_at').eq('owner_id',user.id).order('created_at',{ascending:false});
+    if(error) throw error;
+    res.json({events:data || []});
+  } catch(e) { fail(res,e); }
+});
 app.post('/api/events', async (req, res) => {
   try {
+    const user = await requireUser(req,res); if (!user) return;
     const title = String(req.body.title || 'Friends Secret Santa').trim().slice(0, 70);
     const eventDate = String(req.body.eventDate || '2026-12-22');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(eventDate)) return res.status(400).json({error:'Choose a valid event date.'});
     const eventId = id(), adminToken = token(), inviteToken = token();
-    const { error } = await supabase.from('events').insert({ id:eventId, title, event_date:eventDate, admin_token:adminToken, invite_token:inviteToken, created_at:now() });
+    const { error } = await supabase.from('events').insert({ id:eventId, title, event_date:eventDate, admin_token:adminToken, invite_token:inviteToken, owner_id:user.id, created_at:now() });
     if (error) throw error;
     res.json({ eventId, adminToken, inviteUrl:`${base(req)}/join/${eventId}?key=${inviteToken}`, adminUrl:`${base(req)}/admin/${eventId}?key=${adminToken}` });
   } catch(e) { fail(res,e); }
@@ -60,8 +85,12 @@ app.post('/api/events/:id/join', async (req,res) => {
 });
 async function authorizeAdmin(req,res) {
   const e = await eventById(req.params.id);
-  if (!e || req.get('x-admin-key') !== e.admin_token) { res.status(403).json({error:'Organizer link is invalid.'}); return null; }
-  return e;
+  if (!e) { res.status(404).json({error:'Group not found.'}); return null; }
+  const user = await signedInUser(req);
+  if (user && e.owner_id && e.owner_id === user.id) return e;
+  if (req.get('x-admin-key') === e.admin_token) return e;
+  res.status(403).json({error:'Please sign in with the organizer account or use your private organizer link.'});
+  return null;
 }
 app.get('/api/events/:id/admin', async (req,res) => {
   try {
@@ -72,12 +101,8 @@ app.get('/api/events/:id/admin', async (req,res) => {
   } catch(e) { fail(res,e); }
 });
 app.post('/api/events/:id/close', async (req,res) => {
-  try {
-    const e=await authorizeAdmin(req,res); if(!e)return;
-    if(e.status!=='open') return res.status(409).json({error:'Registration is not open.'});
-    const {error}=await supabase.from('events').update({status:'closed'}).eq('id',e.id); if(error)throw error;
-    res.json({status:'closed'});
-  } catch(e){fail(res,e);}
+  try { const e=await authorizeAdmin(req,res); if(!e)return; if(e.status!=='open') return res.status(409).json({error:'Registration is not open.'}); const {error}=await supabase.from('events').update({status:'closed'}).eq('id',e.id); if(error)throw error; res.json({status:'closed'}); }
+  catch(e){fail(res,e);}
 });
 app.post('/api/events/:id/draw', async (req,res) => {
   try {
